@@ -1,53 +1,44 @@
-<p align="center">
-  <img src="docs/banner.svg" alt="AEmulator-RS" width="100%">
-</p>
+# AEmulator-RS
 
-<p align="center">
-  <a href="https://github.com/Knox-0x1-cmd/AEmulator-RS/actions/workflows/build-apk.yml">
-    <img alt="build" src="https://github.com/Knox-0x1-cmd/AEmulator-RS/actions/workflows/build-apk.yml/badge.svg">
-  </a>
-  <img alt="Android 8.0+" src="https://img.shields.io/badge/Android-8.0%2B-3ddc84?logo=android&logoColor=white">
-  <img alt="arm64-v8a" src="https://img.shields.io/badge/ABI-arm64--v8a-4b5563">
-  <img alt="Rust" src="https://img.shields.io/badge/Rust-core-000000?logo=rust">
-  <img alt="C++" src="https://img.shields.io/badge/C%2B%2B-core-00599C?logo=cplusplus&logoColor=white">
-  <img alt="GPL-3.0" src="https://img.shields.io/badge/License-GPL--3.0-2563eb">
-</p>
+Run Android firmware from 2.3 to 17, including vendor skins and GSIs, inside a normal app on an unrooted arm64 phone.
 
-**AEmulator-RS** boots real Android firmware, from 2.3 through 17, inside a normal unrooted app. Vendor skins and GSIs both work, with the library, guest screen and settings of AEmulator. The difference is underneath: the orchestration is being moved out of Kotlin into a Rust and C++ core.
+[Latest release](https://github.com/Knox-0x1-cmd/AEmulator-RS/releases/latest) · Android 8.0+ · arm64-v8a · GPL-3.0
 
-No root, no `su`, no unlocked bootloader, no custom kernel.
+No root, no `su`, no unlocked bootloader and no custom kernel. Firmware and app data stay on the device. This is an independent fork, not affiliated with Google or any vendor.
 
-## Download
+## Status
 
-[**Latest APK**](https://github.com/Knox-0x1-cmd/AEmulator-RS/releases/latest) · `arm64-v8a` · Android 8.0+
+This is a fork of [uxazu/AEmulator](https://github.com/uxazu/AEmulator) that moves part of the emulator's orchestration from Kotlin into a Rust and C++ core. The Android UI is unchanged.
 
-Install it, then import a firmware archive (ZIP, TWRP, Odin `.tar.md5`, Google `.tgz`, sparse image, super image, payload/OTA, 7z, RAR 4 or a GSI). The importer builds a private tree from the files themselves, so there are no per-device profiles to pick.
+| Component | Implementation | State |
+|---|---|---|
+| Boot plan: service order, per-API gates, waits, installd/netd exceptions | C++ table behind Rust JNI | ported, tested on the host |
+| Firmware import, analyzer, tree fixer, host HALs, UI | Kotlin | unchanged, port pending |
+
+Kotlin keeps a copy of the boot plan as a fallback for the case where the native library cannot load. `tools/check-boot-plan.sh` fails the build if the two tables differ.
+
+## Install
+
+1. Download the APK from [Releases](https://github.com/Knox-0x1-cmd/AEmulator-RS/releases/latest).
+2. Import firmware: ZIP, TWRP backup, Odin `.tar.md5`, Google `.tgz`, sparse or super image, payload/OTA, 7z, RAR 4, or a GSI.
+3. Start the system.
+
+The importer builds the guest tree from the archive itself, so there are no per-device profiles to select.
 
 <p align="center">
   <img src="docs/assets/screen-library.png" alt="Library screen" width="300">
 </p>
-
-## What is native today
-
-The port is incremental and the GUI is untouched.
-
-| Layer | Where it lives |
-|---|---|
-| Boot plan: service order, per-release gates, waits, installd/netd exceptions | **C++** table, **Rust** JNI, tested on the host |
-| Firmware import, analyzer, tree fixer, host HALs, UI | Kotlin, next in line |
-
-The boot plan is no longer duplicated logic: Kotlin asks the native core for the order and only keeps its old table as a fallback when the library cannot load. `cargo test` checks the order, the 64-bit-only zygote rule, Treble managers, the installd/netd handover and the media alias before any APK is built.
 
 ## Build
 
 Requirements: JDK 17, Android SDK 36, NDK 27.2.12479018, and a Rust toolchain with the `aarch64-linux-android` target.
 
 ```sh
-# 1. Core: the C++ table and its Kotlin fallback must agree, then the host tests
+# Core and host tests. The C++ table and the Kotlin fallback must agree.
 sh tools/check-boot-plan.sh
 cargo test --manifest-path native/rustcore/Cargo.toml
 
-# 2. Android build of the core
+# Core for the device
 NDK="$ANDROID_HOME/ndk/27.2.12479018"
 TC="$NDK/toolchains/llvm/prebuilt/linux-x86_64"
 CC_aarch64_linux_android="$TC/bin/aarch64-linux-android26-clang" \
@@ -59,46 +50,50 @@ cargo build --manifest-path native/rustcore/Cargo.toml --release --target aarch6
 cp native/rustcore/target/aarch64-linux-android/release/libaemu_core.so \
    app/src/main/jniLibs/arm64-v8a/
 
-# 3. APK
+# APK
 ./gradlew :app:assembleStandardSlim
 ```
 
-The APK lands in `app/build/outputs/apk/standard/slim/`.
+The APK is written to `app/build/outputs/apk/standard/slim/`. `assembleStandardDebug` also works and is easier to debug, but it is not minified and is considerably larger.
 
-`assembleStandardDebug` also works and is easier to debug, but it is not minified, so it carries every Material icon and is noticeably larger.
+[`.github/workflows/build-apk.yml`](.github/workflows/build-apk.yml) runs the same steps on every push to `main`, checks the boot-plan tables, and publishes a release tagged `v0.0.1-rs<run>`.
 
-GitHub Actions runs the same three steps on every push to `main`, or from the **Run workflow** button, and publishes the APK as a release.
+## Pipeline
 
-## How it works, briefly
-
-1. **Import** reads the archive, extracts the guest tree, captures symlinks and permissions, and runs the updater script when one is present.
-2. **Analyze** derives the API level, brand, skin, ABI, bootclasspath and a service plan from the firmware itself.
+1. **Import** extracts the guest tree, records symlinks and permissions, and runs the archive's updater script if one is present.
+2. **Analyze** derives the API level, brand, skin, ABI, bootclasspath and service plan from the firmware.
 3. **Fix** prepares `/dev`, `/sys`, properties, linker configuration, CA certificates, audio policy and the vendor HAL layout.
 4. **Run** starts the host stand-ins (property service, logd, vold, rild, netd, input, sound, camera, sensors, ADB, VNC), then the guest services in `InitPlan` order.
 
-arm64 firmware runs natively through one kernel per API level (`libaemu64_<api>.so`); older 32-bit firmware runs under the bundled qemu engines. Graphics go through the phone GPU bridge or SwiftShader.
+arm64 images run natively through one kernel per API level (`libaemu64_<api>.so`); 32-bit images run under the bundled QEMU engines. Graphics go through the phone GPU bridge or SwiftShader.
 
 ## Layout
 
 ```
 app/                      Android app (Kotlin, Compose)
   src/main/java/app/aemu/  core, importer, ui, update
-  src/main/assets/engines/ guest files for every engine, deduplicated at build time
-native/rustcore/           C++ boot plan + Rust JNI core
-native/guest64/            per-API arm64 kernel sources
-native/*                   HALs, GL bridge, shims for 32-bit engines
-tools/                     guest test harness
-site/, docs/               project page and artwork
+  src/main/assets/engines/ guest files per engine, deduplicated at build time
+native/rustcore/          C++ boot plan and Rust JNI core
+native/guest64/           per-API arm64 kernel sources
+native/*                  HALs, GL bridge, shims for the 32-bit engines
+tools/                    guest test harness
+docs/                     artwork, translations, project page
 ```
+
+## Known limitations
+
+- The native port covers the boot plan only; import, tree fixing, HALs and UI are still Kotlin.
+- One system runs at a time. Switching images restarts the VM process, because the GL bridge cannot be re-initialised in place.
+- An Android 17 GSI (LineageOS 24) currently stops during boot. The failure is reported in the app log; the cause is still under investigation.
+- CI signs builds with a debug key kept in the Actions cache. A build signed by a different key cannot be installed over an existing one; uninstall once.
+- 32-bit firmware runs through the bundled engines, but the app itself needs a 64-bit device.
 
 ## Translations
 
-The upstream README exists in [Русский](docs/i18n/README.ru.md) · [Українська](docs/i18n/README.uk.md) · [Deutsch](docs/i18n/README.de.md) · [Français](docs/i18n/README.fr.md) · [Español](docs/i18n/README.es.md) · [Português](docs/i18n/README.pt-BR.md) · [Italiano](docs/i18n/README.it.md) · [Polski](docs/i18n/README.pl.md) · [Türkçe](docs/i18n/README.tr.md) · [العربية](docs/i18n/README.ar.md) · [فارسی](docs/i18n/README.fa.md) · [हिन्दी](docs/i18n/README.hi.md) · [Indonesia](docs/i18n/README.id.md) · [Tiếng Việt](docs/i18n/README.vi.md) · [简体中文](docs/i18n/README.zh-CN.md) · [日本語](docs/i18n/README.ja.md) · [한국어](docs/i18n/README.ko.md). They still describe the original AEmulator; the native core and the build changes are documented here.
+[`docs/i18n`](docs/i18n) holds the README and changelog in 17 languages. Those files still describe upstream AEmulator; native-core and build changes are documented here.
 
-## Credits
+## Credits and license
 
-A fork of [uxazu/AEmulator](https://github.com/uxazu/AEmulator), which is itself a continuation of the SENSES emulator. The qemu engines, per-API kernels and the original interface come from that work; this repository changes the orchestration and the build.
-
-## License
+A fork of [uxazu/AEmulator](https://github.com/uxazu/AEmulator), itself a continuation of the SENSES emulator. The QEMU engines, the per-API kernels and the original interface come from that work; this repository changes the orchestration and the build.
 
 GPL-3.0. See [LICENSE](LICENSE).
