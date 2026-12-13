@@ -98,7 +98,7 @@ pub extern "system" fn Java_app_aemu_core_RustCore_initPlan<'local>(
         let array = env.new_object_array(rows.len() as jsize, "java/lang/String", JObject::null())?;
         for (i, row) in rows.iter().enumerate() {
             let s: JString = env.new_string(row)?;
-            env.set_object_array_element(array, i as jsize, s)?;
+            env.set_object_array_element(&array, i as jsize, s)?;
         }
         Ok(array.into_raw())
     })();
