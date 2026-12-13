@@ -6,6 +6,9 @@
 - JNI classes are kept from R8 renaming, so the native paths survive minification.
 - GitHub Actions builds a minified `slim` APK.
 - The in-app updater and the GitHub row in settings point at this repository instead of upstream, so an update no longer offers an APK this key cannot install.
+- A downloaded update is checked before the installer sees it: same package, same signer, newer versionCode.
+- CI keeps one debug signing key across runs, so a new build installs over the previous one.
+- `tools/check-boot-plan.sh` fails the build when the C++ table and the Kotlin fallback drift apart.
 - Version 0.0.1 (versionCode 4); releases are tagged `v0.0.1-rs<build>`.
 
 ---

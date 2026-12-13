@@ -32,6 +32,9 @@ jobs:
           key: cargo-${{ runner.os }}-${{ hashFiles('native/rustcore/Cargo.toml') }}
           restore-keys: cargo-${{ runner.os }}-
 
+      - name: Boot plan tables agree
+        run: sh tools/check-boot-plan.sh
+
       - name: Host tests
         run: cargo test --manifest-path native/rustcore/Cargo.toml --release
 
@@ -51,6 +54,14 @@ jobs:
       - uses: android-actions/setup-android@v3
         with:
           packages: 'platform-tools'
+
+      # A fresh runner generates a fresh debug keystore, so every build would carry a different key
+      # and no build could install over the previous one. The cache keeps one key across runs.
+      - name: Restore the signing key
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: android-debug-keystore-v1
 
       - name: Install SDK packages
         run: |
@@ -113,6 +124,7 @@ jobs:
           set -euo pipefail
           # The tag is what the in-app updater compares, so it has to read as a version.
           VERSION=$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -1)
+          [ -n "$VERSION" ] || { echo "cannot read versionName from app/build.gradle.kts" >&2; exit 1; }
           TAG="v${VERSION}-rs${GITHUB_RUN_NUMBER}"
           gh release create "$TAG" \
             app/build/outputs/apk/standard/slim/*.apk \

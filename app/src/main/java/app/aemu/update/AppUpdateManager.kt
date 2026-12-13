@@ -2,10 +2,12 @@ package app.aemu.update
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
+import androidx.core.content.pm.PackageInfoCompat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -39,7 +41,7 @@ object AppUpdateManager {
     // This fork publishes its own APKs, signed with its own key: offering an upstream build here would
     // download something the installer refuses (signature mismatch) or replace another app.
     private const val RELEASES_API = "https://api.github.com/repos/Knox-0x1-cmd/AEmulator-RS/releases"
-    private const val GITHUB_REPO_URL = "https://github.com/Knox-0x1-cmd/AEmulator-RS"
+    const val GITHUB_REPO_URL = "https://github.com/Knox-0x1-cmd/AEmulator-RS"
 
     /**
      * Запрос к GitHub API для получения информации о последнем релизе с APK-файлом.
@@ -183,6 +185,36 @@ object AppUpdateManager {
         }
 
         targetFile
+    }
+
+    /**
+     * A downloaded APK is only useful if the system will install it over this one: same package, a
+     * signer this install already trusts, and not an older build. Without this the installer just
+     * says "App not installed" and the reason stays invisible.
+     *
+     * Returns null when the file is fine, or the reason it is not.
+     */
+    fun verifyApk(context: Context, file: File): String? {
+        val pm = context.packageManager
+        @Suppress("DEPRECATION")
+        val incoming = pm.getPackageArchiveInfo(file.absolutePath, PackageManager.GET_SIGNATURES)
+            ?: return "not an APK"
+        if (incoming.packageName != context.packageName) return "built for ${incoming.packageName}"
+
+        @Suppress("DEPRECATION")
+        val installed = runCatching { pm.getPackageInfo(context.packageName, PackageManager.GET_SIGNATURES) }
+            .getOrNull() ?: return "cannot read the installed package"
+
+        @Suppress("DEPRECATION")
+        val incomingSigner = incoming.signatures?.firstOrNull()?.toByteArray() ?: return "unsigned"
+        @Suppress("DEPRECATION")
+        val installedSigner = installed.signatures?.firstOrNull()?.toByteArray() ?: return "installed app is unsigned"
+        if (!incomingSigner.contentEquals(installedSigner)) return "signed with a different key"
+
+        val incomingCode = PackageInfoCompat.getLongVersionCode(incoming)
+        val installedCode = PackageInfoCompat.getLongVersionCode(installed)
+        if (incomingCode <= installedCode) return "not newer than the installed build ($installedCode)"
+        return null
     }
 
     /**

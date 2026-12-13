@@ -87,7 +87,7 @@ import app.aemu.R
 /** Ссылки проекта — одни и те же в приложении, README и на сайте. */
 object Links {
     const val SITE = "https://aemulator.gt.tc"
-    const val GITHUB = "https://github.com/Knox-0x1-cmd/AEmulator-RS"
+    const val GITHUB = AppUpdateManager.GITHUB_REPO_URL
     const val CHANNEL = "https://t.me/aemulatorofficial"
     const val AUTHOR = "https://github.com/uxazu"
     const val ORIGINAL = "https://t.me/istratii_tech1"
@@ -151,6 +151,12 @@ private fun AppSettings(onBack: () -> Unit, onRestyle: () -> Unit) {
             try {
                 val file = AppUpdateManager.downloadApk(ctx, rel) { progress, downloaded, total ->
                     updateState = UpdateState.Downloading(rel, progress, downloaded, total)
+                }
+                // The release could be signed with a key this install does not trust; failing here
+                // says why, instead of the installer's "App not installed".
+                AppUpdateManager.verifyApk(ctx, file)?.let { why ->
+                    file.delete()
+                    throw java.io.IOException("This APK cannot replace the installed app: $why")
                 }
                 updateState = UpdateState.ReadyToInstall(rel, file)
                 AppUpdateManager.installApk(ctx, file)

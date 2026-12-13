@@ -43,7 +43,8 @@ The boot plan is no longer duplicated logic: Kotlin asks the native core for the
 Requirements: JDK 17, Android SDK 36, NDK 27.2.12479018, and a Rust toolchain with the `aarch64-linux-android` target.
 
 ```sh
-# 1. Core: C++ boot plan + Rust JNI, tested on the host
+# 1. Core: the C++ table and its Kotlin fallback must agree, then the host tests
+sh tools/check-boot-plan.sh
 cargo test --manifest-path native/rustcore/Cargo.toml
 
 # 2. Android build of the core
