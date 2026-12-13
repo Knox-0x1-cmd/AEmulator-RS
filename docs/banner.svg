@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="300" viewBox="0 0 1280 300" role="img" aria-label="AEmulator-RS">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0b1220"/>
+      <stop offset="0.55" stop-color="#0f2233"/>
+      <stop offset="1" stop-color="#0a2f26"/>
+    </linearGradient>
+    <linearGradient id="phone" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1b3550"/>
+      <stop offset="1" stop-color="#10202f"/>
+    </linearGradient>
+    <radialGradient id="halo" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#3ddc84" stop-opacity="0.22"/>
+      <stop offset="1" stop-color="#3ddc84" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M32 0H0V32" fill="none" stroke="#ffffff" stroke-opacity="0.035"/>
+    </pattern>
+  </defs>
+
+  <rect width="1280" height="300" fill="url(#bg)"/>
+  <rect width="1280" height="300" fill="url(#grid)"/>
+  <circle cx="1105" cy="150" r="240" fill="url(#halo)"/>
+
+  <g transform="translate(1010 38)">
+    <rect x="0" y="0" width="152" height="224" rx="24" fill="url(#phone)" stroke="#3ddc84" stroke-opacity="0.55" stroke-width="2"/>
+    <rect x="10" y="12" width="132" height="200" rx="15" fill="#08131d"/>
+    <rect x="54" y="21" width="44" height="5" rx="2.5" fill="#1e3a4f"/>
+    <text x="76" y="140" text-anchor="middle" fill="#3ddc84"
+          font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="58" font-weight="700">R</text>
+    <rect x="34" y="176" width="84" height="6" rx="3" fill="#1e3a4f"/>
+    <rect x="46" y="190" width="60" height="6" rx="3" fill="#16303f"/>
+  </g>
+
+  <text x="80" y="128" fill="#e6edf3"
+        font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif"
+        font-size="62" font-weight="700" letter-spacing="-1">AEmulator-RS</text>
+  <text x="84" y="176" fill="#9fb3c8"
+        font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif"
+        font-size="27">Real Android firmware on an unrooted phone</text>
+
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="19">
+    <text x="84" y="224" fill="#5eead4">Rust + C++ core</text>
+    <text x="252" y="224" fill="#3ddc84">/</text>
+    <text x="270" y="224" fill="#9fb3c8">original GUI</text>
+    <text x="418" y="224" fill="#3ddc84">/</text>
+    <text x="436" y="224" fill="#9fb3c8">no root</text>
+  </g>
+</svg>

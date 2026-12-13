@@ -8,20 +8,38 @@ on:
 permissions:
   contents: write
 
+# A newer push replaces the run still in flight instead of queueing behind it.
+concurrency:
+  group: build-apk-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   core:
     name: Rust core tests
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+
       - uses: dtolnay/rust-toolchain@stable
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            native/rustcore/target
+          key: cargo-${{ runner.os }}-${{ hashFiles('native/rustcore/Cargo.toml') }}
+          restore-keys: cargo-${{ runner.os }}-
+
       - name: Host tests
         run: cargo test --manifest-path native/rustcore/Cargo.toml --release
 
   apk:
-    name: Debug APK
+    name: Slim APK
     needs: core
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
@@ -42,6 +60,23 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            native/rustcore/target
+          key: cargo-${{ runner.os }}-${{ hashFiles('native/rustcore/Cargo.toml') }}
+          restore-keys: cargo-${{ runner.os }}-
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-${{ runner.os }}-
 
       - name: Build Rust and C++ core
         run: |
@@ -67,7 +102,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: AEmulator78-rust-slim
+          name: AEmulator-RS-slim
           path: app/build/outputs/apk/standard/slim/*.apk
           if-no-files-found: error
 
@@ -76,7 +111,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh release create "rust-${GITHUB_RUN_NUMBER}" \
+          gh release create "rs-${GITHUB_RUN_NUMBER}" \
             app/build/outputs/apk/standard/slim/*.apk \
-            --title "AEmulator78-rust build ${GITHUB_RUN_NUMBER}" \
-            --notes "Minified APK from ${GITHUB_SHA}. Same GUI, boot plan in the Rust/C++ core."
+            --title "AEmulator-RS build ${GITHUB_RUN_NUMBER}" \
+            --notes "Minified APK from ${GITHUB_SHA}. Original GUI, boot plan in the Rust/C++ core."

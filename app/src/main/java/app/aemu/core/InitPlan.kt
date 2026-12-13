@@ -177,7 +177,10 @@ object InitPlan {
             out.add(def)
         }
         // вендорские демоны: system_server прошивок Samsung/HTC/LG ждёт их службы (tvout и т.п.)
-        val known = order.flatMap { listOf(it.name) + it.alt }.toSet() + setOf("surfaceflinger")
+        // Every known service, not only those this release starts: a service the plan already
+        // handles must never be picked up as a vendor extra. On a 64-bit-only image
+        // zygote_secondary is gated out of the plan but may still exist in the rc files.
+        val known = ORDER.flatMap { listOf(it.name) + it.alt }.toSet() + setOf("surfaceflinger")
         val extras = rc.services.values.filter { sv ->
             val bin = sv.argv.first()
             val base = bin.substringAfterLast('/')
