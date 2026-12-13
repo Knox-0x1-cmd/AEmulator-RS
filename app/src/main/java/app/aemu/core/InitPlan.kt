@@ -155,6 +155,8 @@ object InitPlan {
                 restart = f[4] == "1",
             )
         }
+        // One line in logcat so a device test shows whether the native plan is the one that ran.
+        if (parsed.isNotEmpty()) android.util.Log.i("aemu", "boot plan: ${parsed.size} steps from native core")
         return parsed.ifEmpty { ORDER }
     }
 

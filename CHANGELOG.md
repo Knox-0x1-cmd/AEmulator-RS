@@ -5,6 +5,8 @@
 - The boot plan (service order, per-release gates, installd/netd handover) moved to a C++ table behind a Rust JNI core, with host tests.
 - JNI classes are kept from R8 renaming, so the native paths survive minification.
 - GitHub Actions builds a minified `slim` APK.
+- The in-app updater and the GitHub row in settings point at this repository instead of upstream, so an update no longer offers an APK this key cannot install.
+- Version 0.0.1 (versionCode 4); releases are tagged `v0.0.1-rs<build>`.
 
 ---
 

@@ -279,7 +279,7 @@ fun UpdateDialog(
                     }
                 },
                 dismissButton = {
-                    TextButton(onClick = { onOpenUrl("https://github.com/uxazu/AEmulator") }) {
+                    TextButton(onClick = { onOpenUrl("https://github.com/Knox-0x1-cmd/AEmulator-RS") }) {
                         Text(stringResource(R.string.update_open_github))
                     }
                 }

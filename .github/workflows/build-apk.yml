@@ -111,7 +111,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh release create "rs-${GITHUB_RUN_NUMBER}" \
+          # The tag is what the in-app updater compares, so it has to read as a version.
+          VERSION=$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -1)
+          TAG="v${VERSION}-rs${GITHUB_RUN_NUMBER}"
+          gh release create "$TAG" \
             app/build/outputs/apk/standard/slim/*.apk \
-            --title "AEmulator-RS build ${GITHUB_RUN_NUMBER}" \
+            --title "AEmulator-RS ${VERSION} build ${GITHUB_RUN_NUMBER}" \
             --notes "Minified APK from ${GITHUB_SHA}. Original GUI, boot plan in the Rust/C++ core."

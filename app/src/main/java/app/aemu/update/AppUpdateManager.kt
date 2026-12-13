@@ -36,8 +36,10 @@ sealed interface UpdateState {
 }
 
 object AppUpdateManager {
-    private const val RELEASES_API = "https://api.github.com/repos/uxazu/AEmulator/releases"
-    private const val GITHUB_REPO_URL = "https://github.com/uxazu/AEmulator"
+    // This fork publishes its own APKs, signed with its own key: offering an upstream build here would
+    // download something the installer refuses (signature mismatch) or replace another app.
+    private const val RELEASES_API = "https://api.github.com/repos/Knox-0x1-cmd/AEmulator-RS/releases"
+    private const val GITHUB_REPO_URL = "https://github.com/Knox-0x1-cmd/AEmulator-RS"
 
     /**
      * Запрос к GitHub API для получения информации о последнем релизе с APK-файлом.
