@@ -6,6 +6,8 @@ Run Android firmware from 2.3 to 17, including vendor skins and GSIs, inside a n
 
 No root, no `su`, no unlocked bootloader and no custom kernel. Firmware and app data stay on the device. This is an independent fork, not affiliated with Google or any vendor.
 
+[![build](https://github.com/Knox-0x1-cmd/AEmulator-RS/actions/workflows/build-apk.yml/badge.svg)](https://github.com/Knox-0x1-cmd/AEmulator-RS/actions/workflows/build-apk.yml)
+
 ## Status
 
 This is a fork of [uxazu/AEmulator](https://github.com/uxazu/AEmulator) that moves part of the emulator's orchestration from Kotlin into a Rust and C++ core. The Android UI is unchanged.
