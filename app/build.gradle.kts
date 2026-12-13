@@ -100,7 +100,6 @@ android {
             isDebuggable = false
             signingConfig = if (canSign) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            matchingFallbacks += listOf("release")
         }
     }
 
