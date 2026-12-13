@@ -6,7 +6,7 @@ package app.aemu.core
  * The library is optional on purpose: if it is not packaged for this ABI, [available] stays false
  * and the caller keeps its Kotlin implementation instead of failing the boot.
  */
-internal object RustCore {
+object RustCore {
     private val loaded: Boolean = try {
         System.loadLibrary("aemu_core")
         true
