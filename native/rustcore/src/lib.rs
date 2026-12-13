@@ -100,7 +100,7 @@ pub extern "system" fn Java_app_aemu_core_RustCore_initPlan<'local>(
             let s: JString = env.new_string(row)?;
             env.set_object_array_element(array, i as jsize, s)?;
         }
-        Ok(array)
+        Ok(array.into_raw())
     })();
 
     match build {
