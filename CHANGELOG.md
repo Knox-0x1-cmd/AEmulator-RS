@@ -9,6 +9,10 @@
 - A downloaded update is checked before the installer sees it: same package, same signer, newer versionCode.
 - CI keeps one debug signing key across runs, so a new build installs over the previous one.
 - `tools/check-boot-plan.sh` fails the build when the C++ table and the Kotlin fallback drift apart.
+- binderd and glserverd are foreground services: as background services they were the first thing Android removed when memory ran short, and losing binderd takes the whole guest down with `ECONNREFUSED` on `/dev/binder`.
+- The running VM holds a partial wake lock, so the guest's timers and sockets keep moving while the screen is off.
+- A SIGKILL of a guest process now reports host free memory and the app's importance, and a dead binderd is reported as the cause instead of as a cascade of service crashes.
+- Starting a second system no longer kills the one already running.
 - Version 0.0.1 (versionCode 4); releases are tagged `v0.0.1-rs<build>`.
 
 ---

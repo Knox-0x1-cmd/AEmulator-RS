@@ -83,14 +83,27 @@
                 android:value="Keeps the emulated Android system running" />
         </service>
 
+        <!-- binderd and glserverd are host daemons the guest cannot run without: as plain background
+             services Android removed them first whenever the phone ran short, and the whole guest died
+             with ECONNREFUSED on /dev/binder. They are foreground services for the same reason the VM is. -->
         <service
             android:name="dev.lk.dhd.BinderSlot"
             android:exported="false"
-            android:process=":binder" />
+            android:foregroundServiceType="specialUse"
+            android:process=":binder">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Binder daemon for the emulated system" />
+        </service>
         <service
             android:name="dev.lk.dhd.GlSlot"
             android:exported="false"
-            android:process=":gl" />
+            android:foregroundServiceType="specialUse"
+            android:process=":gl">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Graphics bridge for the emulated system" />
+        </service>
 
         <provider
             android:name="androidx.core.content.FileProvider"

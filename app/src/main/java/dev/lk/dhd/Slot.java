@@ -9,6 +9,8 @@ import java.io.File;
 import java.util.List;
 import java.util.Map;
 
+import app.aemu.core.Keeper;
+
 /**
  * JNI-прослойка к libdhdslot.so (движок GB): binderd и glserverd работают не отдельными
  * исполняемыми файлами, а внутри служб приложения в своих процессах (:binder, :gl).
@@ -31,6 +33,12 @@ public abstract class Slot extends Service {
     public int onStartCommand(Intent i, int flags, int id) {
         if (started) return START_NOT_STICKY;
         started = true;
+        // binderd в фоновой службе — первая жертва выгрузки памяти: без него гостю нечем открыть
+        // /dev/binder и вся система падает. Держим процесс в foreground до конца работы демона.
+        try {
+            startForeground("binderd".equals(which()) ? 2 : 3, Keeper.note(this, which()));
+        } catch (Throwable ignored) {
+        }
         final String[] argv = i != null && i.getStringArrayExtra("argv") != null ? i.getStringArrayExtra("argv") : new String[0];
         final String[] env = i != null && i.getStringArrayExtra("env") != null ? i.getStringArrayExtra("env") : new String[0];
         final String log = i != null ? i.getStringExtra("log") : null;

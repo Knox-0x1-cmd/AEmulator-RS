@@ -503,7 +503,8 @@ class GuestVm(val ctx: Context, val img: GuestImage) {
             it.userQemuArgs = s.qemuArgs
         }
         runnerRef = r
-        Keeper.hold(ctx, img.name)
+        if (!Keeper.hold(ctx, img.name)) log("⚠ ${Keeper.lastError ?: "no foreground service"} — Android may kill the guest once the screen leaves this app")
+        log("· host process importance ${hostImportance()} (100 = foreground, 400 = cached)")
 
         bootAt = System.currentTimeMillis()
         bootDoneAt = 0
@@ -1052,9 +1053,18 @@ class GuestVm(val ctx: Context, val img: GuestImage) {
                     if (stopping) break
                     val p = synchronized(procs) { procs[name] } ?: continue
                     val code = runCatching { p.exitValue() }.getOrDefault(-1)
+                    // binderd is the guest's /dev/binder. Once it is gone every service fails with
+                    // ECONNREFUSED, which used to fill the log with crashes that all had one cause.
+                    if (name == "binderd" || name == "hwbinderd" || name == "vndbinderd") {
+                        failure = "$name died (code $code): the guest lost its binder connection" +
+                            if (code == 137) " — killed from outside the app (host free ${hostFreeMb()} MB, importance ${hostImportance()})" else ""
+                        log("✖ $failure"); setState(State.FAILED)
+                        synchronized(procs) { procs.remove(name) }
+                        continue
+                    }
                     if (name == "zygote" || name == "zygote_secondary") {
                         if (state != State.FAILED && bootDoneAt == 0L && !(everBooted && zygoteRestarts < 6)) {
-                            failure = "$name exited (code $code)" + if (code == 137) " — killed: the phone ran out of memory, or system_server died and took zygote with it (see the guest log)" else ""
+                            failure = "$name exited (code $code)" + if (code == 137) " — killed from outside the app: host free ${hostFreeMb()} MB, importance ${hostImportance()} (100 = foreground, 400 = cached); the phone ran out of memory or a vendor cleaner removed it" else ""
                             if (code == 137 && guestLogHas("No original dex files found"))
                                 failure = "system_server cannot start: the precompiled code of the framework (system/framework/oat) is missing from this container — import the firmware again"
                             log("✖ $failure"); setState(State.FAILED)
@@ -1246,6 +1256,9 @@ class GuestVm(val ctx: Context, val img: GuestImage) {
         File("/proc").listFiles()?.forEach { d ->
             val pid = d.name.toIntOrNull() ?: return@forEach
             if (pid == mine) return@forEach
+            // A second GuestVm in this process (a re-entered screen, a retry) must not kill the system
+            // the first one is running: anything that still descends from us is alive and ours.
+            if (descendsFrom(pid, mine)) return@forEach
             val cmd = runCatching { String(File(d, "cmdline").readBytes(), Charsets.ISO_8859_1).replace('\u0000', ' ') }.getOrNull() ?: return@forEach
             val ours = cmd.contains("libaemu64") || cmd.contains("libbinderd64") || (cmd.contains("/images/") && (cmd.contains("libqemu") || cmd.contains("libbinderd") || cmd.contains("libdhdrun") || cmd.contains("libglserverd"))) ||
                 cmd.startsWith("${ctx.packageName}:binder") || cmd.startsWith("${ctx.packageName}:gl")
@@ -1254,6 +1267,31 @@ class GuestVm(val ctx: Context, val img: GuestImage) {
         if (n > 0) log("cleaned up processes from previous run: $n")
         return n
     }
+
+    /** true when [pid] is a live descendant of [ancestor], read from /proc/<pid>/stat (field 4). */
+    private fun descendsFrom(pid: Int, ancestor: Int): Boolean {
+        var p = pid
+        for (depth in 0 until 8) {
+            val stat = runCatching { File("/proc/$p/stat").readText() }.getOrNull() ?: return false
+            val ppid = stat.substringAfterLast(')').trim().split(' ').getOrNull(1)?.toIntOrNull() ?: return false
+            if (ppid == ancestor) return true
+            if (ppid <= 1) return false
+            p = ppid
+        }
+        return false
+    }
+
+    /** 100 = foreground, 400 = cached: at 400 Android is free to kill the guest at any moment. */
+    private fun hostImportance(): Int = runCatching {
+        val st = android.app.ActivityManager.RunningAppProcessInfo()
+        android.app.ActivityManager.getMyMemoryState(st)
+        st.importance
+    }.getOrDefault(-1)
+
+    private fun hostFreeMb(): Long = runCatching {
+        File("/proc/meminfo").useLines { l -> l.first { it.startsWith("MemAvailable:") } }
+            .split(Regex("\\s+"))[1].toLong() / 1024
+    }.getOrDefault(-1)
 
     // ------------------------------------------------------------------ служебное
 
