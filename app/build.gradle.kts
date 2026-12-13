@@ -90,6 +90,18 @@ android {
             // тот же ключ, что у релиза: отладочная сборка ставится поверх без потери образов
             if (canSign) signingConfig = signingConfigs.getByName("release")
         }
+        // Side-loadable build with the same behaviour as debug, but R8 drops the code and
+        // resources nothing reaches. Without it the APK carries every Material icon and the
+        // whole Compose tooling, which is most of its size.
+        create("slim") {
+            initWith(getByName("release"))
+            isMinifyEnabled = true
+            isShrinkResources = true
+            isDebuggable = false
+            signingConfig = if (canSign) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            matchingFallbacks += listOf("release")
+        }
     }
 
     sourceSets["main"].assets.setSrcDirs(listOf(engineOut))
@@ -133,7 +145,6 @@ dependencies {
     implementation("org.tukaani:xz:1.10")
     implementation("org.apache.commons:commons-compress:1.28.0")
     implementation("org.brotli:dec:0.1.2")
-    implementation("com.github.junrar:junrar:7.5.5")
     debugImplementation("androidx.compose.ui:ui-tooling")
     testImplementation("junit:junit:4.13.2")
 }

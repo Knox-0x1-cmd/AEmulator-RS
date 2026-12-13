@@ -58,16 +58,17 @@ jobs:
           cp native/rustcore/target/aarch64-linux-android/release/libaemu_core.so \
              app/src/main/jniLibs/arm64-v8a/
 
-      - name: Assemble debug APK
+      - name: Assemble slim APK
         run: |
           set -euo pipefail
           chmod +x gradlew
-          ./gradlew :app:assembleStandardDebug --no-daemon --stacktrace
+          ./gradlew :app:assembleStandardSlim --no-daemon --stacktrace
+          ls -lh app/build/outputs/apk/standard/slim/
 
       - uses: actions/upload-artifact@v4
         with:
-          name: AEmulator78-rust-debug
-          path: app/build/outputs/apk/standard/debug/*.apk
+          name: AEmulator78-rust-slim
+          path: app/build/outputs/apk/standard/slim/*.apk
           if-no-files-found: error
 
       - name: Publish release
@@ -76,6 +77,6 @@ jobs:
         run: |
           set -euo pipefail
           gh release create "rust-${GITHUB_RUN_NUMBER}" \
-            app/build/outputs/apk/standard/debug/*.apk \
+            app/build/outputs/apk/standard/slim/*.apk \
             --title "AEmulator78-rust build ${GITHUB_RUN_NUMBER}" \
-            --notes "Debug APK from ${GITHUB_SHA}. Same GUI, boot plan in the Rust/C++ core."
+            --notes "Minified APK from ${GITHUB_SHA}. Same GUI, boot plan in the Rust/C++ core."
