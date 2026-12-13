@@ -44,6 +44,8 @@ class GuestVm(val ctx: Context, val img: GuestImage) {
     @Volatile var screenUpAt = 0L
     /** the system reached the home screen at least once in this run: later crashes restart it instead of failing */
     @Volatile private var everBooted = false
+    /** init shut the guest down (or it rebooted itself): every process dies at once and nothing can come back */
+    @Volatile private var guestDown = false
     /** Times of the zygote crashes: a system that keeps dying is stopped instead of being restarted forever. */
     private val zygoteCrashes = ArrayDeque<Long>()
 
@@ -135,6 +137,7 @@ class GuestVm(val ctx: Context, val img: GuestImage) {
         if (state == State.BOOTING || state == State.RUNNING || state == State.PREPARING) return
         stopping = false
         failure = null
+        guestDown = false
         setState(State.PREPARING)
         try {
             if (recoveryMode) doRecovery() else doBoot()
@@ -809,6 +812,9 @@ class GuestVm(val ctx: Context, val img: GuestImage) {
     private fun powerRequest(v: String) {
         if (powerHandled || v.isEmpty()) return
         powerHandled = true
+        // an orderly reboot/power-off from inside the guest: init is about to stop every service, which the
+        // watchdog must not report as a crash and must not try to restart
+        guestDown = true
         val reboot = v.startsWith("reboot")
         val reason = v.substringAfter(',', "")
         log("guest requested ${if (reboot) "reboot" else "power off"}${if (reason.isNotEmpty()) " ($reason)" else ""}")
@@ -1055,15 +1061,39 @@ class GuestVm(val ctx: Context, val img: GuestImage) {
                 if (power.length() > 0) { val v = runCatching { power.readText().trim() }.getOrDefault("reboot"); power.writeText(""); powerRequest(v) }
                 if (img.api >= 14) runCatching { dns.ensure() }
                 val dead = synchronized(procs) { procs.filter { !it.value.isAlive }.keys.toList() }
+                // One shutdown sweep, not many unrelated crashes. init stops every service (SIGTERM) and then
+                // kills every process (SIGKILL) when the guest reboots or powers off, so the daemons, the
+                // servicemanagers and zygote all die in the same few seconds. Detected here, before any single
+                // death is reported: otherwise whichever process comes first in the map gets a wrong verdict.
+                val core = listOf("binderd", "hwbinderd", "vndbinderd", "servicemanager", "hwservicemanager", "zygote")
+                if (!guestDown && dead.size >= 3 && dead.any { it in core }) {
+                    guestDown = true
+                    val free = hostFreeMb()
+                    val imp = hostImportance()
+                    failure = "the guest shut itself down: ${dead.size} system processes were stopped at once" + when {
+                        // a host low-memory kill takes the biggest process first — this app — and leaves little free
+                        imp in 1..200 && free > 1024 ->
+                            " — that is init's own reboot/power-off sweep (host had $free MB free, this app was still foreground)"
+                        else -> " (host free $free MB, importance $imp: the phone was short of memory)"
+                    }
+                    log("✖ $failure"); setState(State.FAILED)
+                    dumpGuestLastWords()
+                }
                 for (name in dead) {
                     if (stopping) break
                     val p = synchronized(procs) { procs[name] } ?: continue
                     val code = runCatching { p.exitValue() }.getOrDefault(-1)
-                    // binderd is the guest's /dev/binder. Once it is gone every service fails with
+                    // After init's shutdown sweep nothing can be restarted: binder is gone and every new service
+                    // aborts on open("/dev/binder"). Restarting them filled the log with crashes, and worse, the
+                    // mediaserver crashes of that minute looked like a broken vendor library and made the app
+                    // rewrite the firmware's audio_policy — a real change to the user's image for a false cause.
+                    if (guestDown) { synchronized(procs) { procs.remove(name) }; continue }
+                    // A binderd death on its own (not part of a sweep): every service then fails with
                     // ECONNREFUSED, which used to fill the log with crashes that all had one cause.
                     if (name == "binderd" || name == "hwbinderd" || name == "vndbinderd") {
+                        guestDown = true
                         failure = "$name died (code $code): the guest lost its binder connection" +
-                            if (code == 137) " — killed from outside the app (host free ${hostFreeMb()} MB, importance ${hostImportance()})" else ""
+                            if (code == 137) " — killed from outside the app (host free ${hostFreeMb()} MB, importance ${hostImportance()}); the guest cannot recover without a restart" else ""
                         log("✖ $failure"); setState(State.FAILED)
                         synchronized(procs) { procs.remove(name) }
                         continue
@@ -1110,7 +1140,7 @@ class GuestVm(val ctx: Context, val img: GuestImage) {
                         continue
                     }
                     // родной audio_policy производителя может падать с нашим HAL — подменяем на AOSP
-                    if (name == "mediaserver" && (code == 139 || code == 134)) swapAudioPolicy(crashed = n >= 3)
+                    if (name == "mediaserver" && (code == 139 || code == 134) && !guestDown) swapAudioPolicy(crashed = n >= 3)
                     // (init restarts every service that is not oneshot; a HAL that leaves when its only client, system_server, is
                     // restarted would otherwise keep the new system_server waiting for it forever)
                     val hal = name.contains("-hal-") && n < 3
@@ -1203,6 +1233,25 @@ class GuestVm(val ctx: Context, val img: GuestImage) {
             String(b, Charsets.ISO_8859_1).contains(text)
         }
     }.getOrDefault(false)
+
+    /**
+     * When the guest reboots or powers off by itself, its last messages are the only clue to why init did it
+     * (a rescue-party reboot after repeated system_server crashes, a failed mount, a framework exception).
+     * They live in the guest's own liblog file, which survives the shutdown because it is on the image.
+     */
+    private fun dumpGuestLastWords() {
+        val recs = runCatching { GuestLog.tail(paths.root, bytes = 256 * 1024) }.getOrDefault(emptyList())
+        if (recs.isEmpty()) { log("guest log: empty, nothing was written before the shutdown"); return }
+        val interesting = recs.filter { r ->
+            val t = (r.tag + " " + r.msg).lowercase()
+            t.contains("rescue") || t.contains("powerctl") || t.contains("reboot") || t.contains("shutdown") ||
+                t.contains("system_server") || t.contains("watchdog") || t.contains("fatal")
+        }.takeLast(12)
+        // no recognisable line: the very last records still show what the system was doing when it went down
+        val pick = if (interesting.isNotEmpty()) interesting else recs.takeLast(8)
+        log("guest log, last ${pick.size} lines of ${recs.size} before the shutdown:")
+        pick.forEach { r -> log("  guest ${r.prio}/${r.tag}: ${r.msg.replace('\n', ' ').take(180)}") }
+    }
 
     private fun killZygoteChildren(): Int {
         val marker = "/images/${img.id}/"

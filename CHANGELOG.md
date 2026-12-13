@@ -11,7 +11,9 @@
 - `tools/check-boot-plan.sh` fails the build when the C++ table and the Kotlin fallback drift apart.
 - binderd and glserverd are foreground services: as background services they were the first thing Android removed when memory ran short, and losing binderd takes the whole guest down with `ECONNREFUSED` on `/dev/binder`.
 - The running VM holds a partial wake lock, so the guest's timers and sockets keep moving while the screen is off.
-- A SIGKILL of a guest process now reports host free memory and the app's importance, and a dead binderd is reported as the cause instead of as a cascade of service crashes.
+- A SIGKILL of a guest process reports host free memory and the app's importance, and a dead binderd is reported as the cause instead of as a cascade of service crashes.
+- A guest that reboots or powers off by itself is now reported as one event (`the guest shut itself down: N processes were stopped at once`) together with the last lines of the guest's own log, instead of forty unrelated-looking crashes followed by twelve restart attempts per service.
+- Services are no longer restarted after binder is gone: they only abort on `open("/dev/binder")`, and their crashes made the app rewrite the firmware's `audio_policy` for a cause that was not audio at all.
 - Starting a second system no longer kills the one already running.
 - Rotating the screen, switching the theme or changing the font size no longer stops the running system: the activity is recreated around it instead of tearing the guest down.
 - Version 0.0.1 (versionCode 4); releases are tagged `v0.0.1-rs<build>`.
