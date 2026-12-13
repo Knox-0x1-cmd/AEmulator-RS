@@ -128,10 +128,41 @@ object InitPlan {
         Rule("zygote_secondary", minApi = 21),
     )
 
+    private const val FIELD = '\u001f'
+
+    /**
+     * Boot order from the Rust/C++ core, with the per-release gates and the installd/netd
+     * exceptions already applied. Falls back to [ORDER] when the native library is missing, so an
+     * APK built without the core still boots exactly as before.
+     */
+    private fun rules(rc: Rc, api: Int, root: File): List<Rule> {
+        if (!RustCore.available) return ORDER
+        val rows = runCatching {
+            RustCore.initPlan(
+                api,
+                rc.setprops["ro.zygote"] == "zygote64",
+                File(root, "system/bin/app_process32").isFile,
+            )
+        }.getOrNull() ?: return ORDER
+        val parsed = rows.mapNotNull { line ->
+            val f = line.split(FIELD)
+            if (f.size != 5) return@mapNotNull null
+            Rule(
+                name = f[0],
+                alt = if (f[1].isEmpty()) emptyList() else f[1].split(','),
+                waitSocket = f[2].ifEmpty { null },
+                delayMs = f[3].toLongOrNull() ?: 0L,
+                restart = f[4] == "1",
+            )
+        }
+        return parsed.ifEmpty { ORDER }
+    }
+
     /** Строит план загрузки из разобранных rc-файлов; для отсутствующих служб берёт умолчания. */
     fun plan(rc: Rc, api: Int, root: File): List<GuestService> {
         val out = ArrayList<GuestService>()
-        for (r in ORDER) {
+        val order = rules(rc, api, root)
+        for (r in order) {
             if (api in 1 until r.minApi) continue
             if (r.name == "zygote_secondary" && (rc.setprops["ro.zygote"] == "zygote64" || !File(root, "system/bin/app_process32").isFile)) continue
             val found = (listOf(r.name) + r.alt).firstNotNullOfOrNull { rc.services[it] }
@@ -146,7 +177,7 @@ object InitPlan {
             out.add(def)
         }
         // вендорские демоны: system_server прошивок Samsung/HTC/LG ждёт их службы (tvout и т.п.)
-        val known = ORDER.flatMap { listOf(it.name) + it.alt }.toSet() + setOf("surfaceflinger")
+        val known = order.flatMap { listOf(it.name) + it.alt }.toSet() + setOf("surfaceflinger")
         val extras = rc.services.values.filter { sv ->
             val bin = sv.argv.first()
             val base = bin.substringAfterLast('/')
