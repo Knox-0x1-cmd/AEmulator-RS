@@ -42,6 +42,7 @@ tasks.named("preBuild") { dependsOn(packEngines) }
 android {
     namespace = "app.aemu"
     compileSdk = 36
+    ndkVersion = "27.2.12479018"
 
     defaultConfig {
         minSdk = 26
