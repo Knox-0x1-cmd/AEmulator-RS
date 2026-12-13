@@ -2,12 +2,20 @@
 -keepattributes SourceFile,LineNumberTable
 -renamesourcefileattribute SourceFile
 
-# Desktop-only code paths inside these archive libraries are never reached on Android, but the
-# missing java.awt/javax classes still make R8 stop without these.
+# R8 fails the build on classes that are referenced but genuinely absent. Each of these is optional
+# by design: the archive libraries reach for a desktop-only class or a logging binding that Android
+# never loads, and the code that uses them is never reached. `-dontwarn` matches the missing class
+# name, not the class that references it.
+-dontwarn java.awt.**
+-dontwarn javax.imageio.**
+-dontwarn javax.swing.**
 -dontwarn org.apache.commons.compress.**
 -dontwarn org.tukaani.xz.**
 -dontwarn org.brotli.**
 -dontwarn com.github.junrar.**
+# slf4j ships without a binding on purpose: LoggerFactory catches the missing binder and falls back
+# to a no-op logger.
+-dontwarn org.slf4j.**
 
 # JNI finds these by their Java names: rename the class or the method and the lookup fails, which
 # turns into a silent fallback or a dead native path. Keep the whole classes, not only the methods.
