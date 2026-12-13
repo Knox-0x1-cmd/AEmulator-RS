@@ -1265,10 +1265,10 @@ class GuestVm(val ctx: Context, val img: GuestImage) {
         fun rssMb(pid: Int): Long = runCatching {
             File("/proc/$pid/statm").readText().split(' ')[1].toLong() * 4 / 1024
         }.getOrDefault(0L)
-        val all = synchronized(procs) { procs.toMap() }
-        val guest = all.values.sumOf { rssMb(it.pid()) }
-        val top = all.map { it.key to rssMb(it.value.pid()) }.sortedByDescending { it.second }.take(4)
-        log("memory: app ${rssMb(android.os.Process.myPid())} MB, guest $guest MB in ${all.size} processes, host free ${hostFreeMb()} MB")
+        val sizes = synchronized(procs) { procs.toMap() }
+            .mapNotNull { (name, p) -> pidOf(p)?.let { name to rssMb(it) } }
+        val top = sizes.sortedByDescending { it.second }.take(4)
+        log("memory: app ${rssMb(android.os.Process.myPid())} MB, guest ${sizes.sumOf { it.second }} MB in ${sizes.size} processes, host free ${hostFreeMb()} MB")
         if (top.isNotEmpty()) log("memory: heaviest " + top.joinToString(", ") { "${it.first} ${it.second} MB" })
     }
 
