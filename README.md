@@ -21,7 +21,11 @@ No root, no `su`, no unlocked bootloader, no custom kernel.
 
 [**Latest APK**](https://github.com/Knox-0x1-cmd/AEmulator-RS/releases/latest) · `arm64-v8a` · Android 8.0+
 
-Install it, then import a firmware archive (ZIP, TWRP, Odin `.tar.md5`, Google `.tgz`, sparse image, super image, payload/OTA, 7z, RAR or a GSI). The importer builds a private tree from the files themselves, so there are no per-device profiles to pick.
+Install it, then import a firmware archive (ZIP, TWRP, Odin `.tar.md5`, Google `.tgz`, sparse image, super image, payload/OTA, 7z, RAR 4 or a GSI). The importer builds a private tree from the files themselves, so there are no per-device profiles to pick.
+
+<p align="center">
+  <img src="docs/assets/screen-library.png" alt="Library screen" width="300">
+</p>
 
 ## What is native today
 
@@ -60,7 +64,7 @@ cp native/rustcore/target/aarch64-linux-android/release/libaemu_core.so \
 
 The APK lands in `app/build/outputs/apk/standard/slim/`.
 
-`assembleStandardDebug` also works and is easier to debug, but it is not minified, so it carries every Material icon and is roughly twice the size.
+`assembleStandardDebug` also works and is easier to debug, but it is not minified, so it carries every Material icon and is noticeably larger.
 
 GitHub Actions runs the same three steps on every push to `main`, or from the **Run workflow** button, and publishes the APK as a release.
 
