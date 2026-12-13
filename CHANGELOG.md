@@ -17,6 +17,8 @@
 - Starting a second system no longer kills the one already running.
 - Rotating the screen, switching the theme or changing the font size no longer stops the running system: the activity is recreated around it instead of tearing the guest down.
 - Version 0.0.1 (versionCode 4); releases are tagged `v0.0.1-rs<build>`.
+- Each boot logs where the RAM went (`app … MB, guest … MB in N processes`) and the heaviest guest processes, so a low-memory report can be attributed instead of guessed at.
+- The screen view releases its mapped frame buffer and bitmap when the activity really ends, and the recording scratch bitmap is dropped: both survived configuration changes and piled up per rotation.
 
 ---
 

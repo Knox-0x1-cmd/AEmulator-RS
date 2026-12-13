@@ -862,6 +862,7 @@ class GuestVm(val ctx: Context, val img: GuestImage) {
             bootDoneAt = System.currentTimeMillis()
             everBooted = true
             log("★ system booted in ${(bootDoneAt - bootAt) / 1000} s")
+            memoryReport()
             setState(State.RUNNING)
             Thread { afterBoot() }.start()
         }
@@ -1251,6 +1252,24 @@ class GuestVm(val ctx: Context, val img: GuestImage) {
         val pick = if (interesting.isNotEmpty()) interesting else recs.takeLast(8)
         log("guest log, last ${pick.size} lines of ${recs.size} before the shutdown:")
         pick.forEach { r -> log("  guest ${r.prio}/${r.tag}: ${r.msg.replace('\n', ' ').take(180)}") }
+    }
+
+    /**
+     * Where the RAM went at the moment the home screen appeared. Reported once per boot because the interesting
+     * number is the app's own share against the guest's: the guest processes are native, so what they allocate is
+     * real phone memory, and only the split tells whether trimming the app is worth anything at all.
+     * Resident pages of every guest process are summed, which counts zygote's shared pages once per child: the
+     * guest figure is an upper bound, the app figure is not.
+     */
+    private fun memoryReport() {
+        fun rssMb(pid: Int): Long = runCatching {
+            File("/proc/$pid/statm").readText().split(' ')[1].toLong() * 4 / 1024
+        }.getOrDefault(0L)
+        val all = synchronized(procs) { procs.toMap() }
+        val guest = all.values.sumOf { rssMb(it.pid()) }
+        val top = all.map { it.key to rssMb(it.value.pid()) }.sortedByDescending { it.second }.take(4)
+        log("memory: app ${rssMb(android.os.Process.myPid())} MB, guest $guest MB in ${all.size} processes, host free ${hostFreeMb()} MB")
+        if (top.isNotEmpty()) log("memory: heaviest " + top.joinToString(", ") { "${it.first} ${it.second} MB" })
     }
 
     private fun killZygoteChildren(): Int {

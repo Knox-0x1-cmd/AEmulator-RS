@@ -77,7 +77,14 @@ class GuestScreen(ctx: Context, private val w: Int, private val h: Int) : View(c
         }, "guest-fb").apply { isDaemon = true; start() }
     }
 
-    fun stop() { live = false }
+    fun stop() {
+        live = false
+        synchronized(gate) { gate.notifyAll() }   // wake the loop now instead of up to 16 ms later
+        // Drop the mapped frame buffer and its bitmap. The activity is now recreated on configuration changes
+        // instead of ending the guest, so without this every rotation left another 3.7 MB (720×1280 ARGB)
+        // alive until the GC got to it. The loop maps them again if this view is started again.
+        bmp = null; buf = null; runCatching { raf?.close() }; raf = null; mappedIno = -1; lastHash = 0
+    }
 
     /** Copy of the last frame shown from fb0 (software path); null in GPU passthrough or before the first frame. */
     fun snapshot(): Bitmap? = if (passthrough) null else bmp?.copy(Bitmap.Config.ARGB_8888, false)

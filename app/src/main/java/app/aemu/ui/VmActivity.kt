@@ -344,6 +344,8 @@ class VmActivity : ComponentActivity() {
         // не уходил: останавливать здесь систему — значит убить загрузку на ровном месте (и потерять
         // уже загруженный гость). onCreate берёт VmHost.vm заново, и машина продолжает работать в новом окне.
         if (::guest.isInitialized && !isChangingConfigurations) guest.stop()
+        // a guest-sized ARGB bitmap (3.7 MB at 720×1280) kept for the next recording frame
+        if (!isChangingConfigurations) grabScratch = null
         shellRx?.let { runCatching { unregisterReceiver(it) } }
         super.onDestroy()
     }
