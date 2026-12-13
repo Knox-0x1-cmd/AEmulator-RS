@@ -340,7 +340,10 @@ class VmActivity : ComponentActivity() {
     override fun onDestroy() {
         vnc?.stop(); vnc = null
         recorder?.let { r -> thread { r.stop() } }; recorder = null
-        if (::guest.isInitialized) guest.stop()
+        // Поворот экрана, смена темы или размера шрифта пересоздают Activity, хотя пользователь никуда
+        // не уходил: останавливать здесь систему — значит убить загрузку на ровном месте (и потерять
+        // уже загруженный гость). onCreate берёт VmHost.vm заново, и машина продолжает работать в новом окне.
+        if (::guest.isInitialized && !isChangingConfigurations) guest.stop()
         shellRx?.let { runCatching { unregisterReceiver(it) } }
         super.onDestroy()
     }

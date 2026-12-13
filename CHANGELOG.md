@@ -13,6 +13,7 @@
 - The running VM holds a partial wake lock, so the guest's timers and sockets keep moving while the screen is off.
 - A SIGKILL of a guest process now reports host free memory and the app's importance, and a dead binderd is reported as the cause instead of as a cascade of service crashes.
 - Starting a second system no longer kills the one already running.
+- Rotating the screen, switching the theme or changing the font size no longer stops the running system: the activity is recreated around it instead of tearing the guest down.
 - Version 0.0.1 (versionCode 4); releases are tagged `v0.0.1-rs<build>`.
 
 ---

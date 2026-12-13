@@ -87,8 +87,14 @@ class GuestVm(val ctx: Context, val img: GuestImage) {
         listeners.forEach { runCatching { it(line) } }
     }
     fun lines(): List<String> = lines.toList()
-    fun onLog(l: (String) -> Unit) { listeners.add(l) }
-    fun onState(l: (State) -> Unit) { stateListeners.add(l) }
+    // Экран у машины один. Новый слушатель заменяет прежний: иначе каждая уничтоженная поворотом
+    // Activity оставалась бы в памяти до конца работы системы и продолжала бы получать строки лога.
+    fun onLog(l: (String) -> Unit) { listeners.clear(); listeners.add(l) }
+    fun onState(l: (State) -> Unit) {
+        stateListeners.clear()
+        stateListeners.add(l)
+        runCatching { l(state) }   // новый экран сразу узнаёт состояние, а не ждёт следующего перехода
+    }
     private fun setState(s: State) { state = s; stateListeners.forEach { runCatching { it(s) } } }
 
     val props = PropService(paths, ::log)
